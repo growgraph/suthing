@@ -1,0 +1,121 @@
+site_name: suthing
+site_description: Small, dependable Python utilities - format-aware file I/O, safe writes and appends, stable hashes, timing and deep comparison
+site_url: https://growgraph.github.io/suthing
+repo_url: https://github.com/growgraph/suthing
+repo_name: growgraph/suthing
+copyright: Copyright &copy; 2023-2026 <a href="https://growgraph.dev">GrowGraph</a>
+edit_uri: edit/main/docs/
+theme:
+    name: material
+    # Colours are set in docs/stylesheets/extra.css.
+    palette:
+    -   media: '(prefers-color-scheme: light)'
+        scheme: default
+        primary: custom
+        accent: custom
+        toggle:
+            icon: material/toggle-switch-off-outline
+            name: Switch to dark mode
+    -   media: '(prefers-color-scheme: dark)'
+        scheme: slate
+        primary: custom
+        accent: custom
+        toggle:
+            icon: material/toggle-switch
+            name: Switch to light mode
+    font:
+        text: Source Sans 3
+        code: JetBrains Mono
+    # The mark on its white disc: the blue ring alone is too faint on the ink header.
+    logo: assets/logo.svg
+    icon:
+        repo: fontawesome/brands/github
+    favicon: assets/favicon.svg
+    features:
+    -   navigation.tabs
+    -   navigation.tabs.sticky
+    -   navigation.top
+    -   navigation.footer
+    -   toc.follow
+    -   content.code.copy
+    -   content.action.edit
+    -   search.highlight
+    -   search.suggest
+extra_css:
+-   https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&display=swap
+-   stylesheets/extra.css
+exclude_docs: |
+    _build/
+plugins:
+# Underscores are separators, so a name such as `append_jsonl` is indexed as its
+# words as well as whole.
+-   search:
+        separator: '[\s\-,:!=\[\]()"`/]+|\.(?!\d)|&[lg]t;|_'
+-   gen-files:
+        scripts:
+        -   docs/_build/gen_pages.py
+-   literate-nav
+-   mkdocstrings:
+        default_handler: python
+        handlers:
+            python:
+                options:
+                    show_root_full_path: true
+                    show_source: true
+                    show_root_toc_entry: false
+                    docstring_style: google
+                    show_category_heading: true
+                    show_if_no_docstring: false
+                    members_order: source
+validation:
+    omitted_files: warn
+    absolute_links: warn
+    unrecognized_links: warn
+    anchors: warn
+nav:
+-   Home: index.md
+-   Getting started:
+    -   Installation: getting_started/installation.md
+    -   Quick start: getting_started/quickstart.md
+-   Guarantees: guarantees.md
+-   Guides:
+    -   Overview: guides/index.md
+    -   Reading and writing files: guides/files.md
+    -   Appending to a file: guides/appending.md
+    -   Writing a file safely: guides/safe_writes.md
+    -   Stable hashes and cache keys: guides/hashing.md
+    -   Retrying a call: guides/retrying.md
+    -   Caching results on disk: guides/caching.md
+    -   Timing and profiling: guides/timing.md
+    -   Comparing nested structures: guides/comparing.md
+    -   Small helpers: guides/helpers.md
+-   Reference:
+    -   Overview: reference/index.md
+    -   Python API: reference/python/
+-   Contributing: contributing.md
+markdown_extensions:
+-   pymdownx.highlight:
+        anchor_linenums: true
+        line_spans: __span
+        pygments_lang_class: true
+-   pymdownx.inlinehilite
+-   pymdownx.snippets:
+        check_paths: true
+-   pymdownx.superfences
+-   attr_list
+-   md_in_html
+-   admonition
+-   footnotes
+-   def_list
+-   pymdownx.details
+-   pymdownx.tabbed:
+        alternate_style: true
+-   pymdownx.emoji:
+        emoji_index: !!python/name:material.extensions.emoji.twemoji
+        emoji_generator: !!python/name:material.extensions.emoji.to_svg
+-   pymdownx.keys
+-   pymdownx.magiclink
+-   pymdownx.betterem
+-   pymdownx.smartsymbols
+-   toc:
+        permalink: true

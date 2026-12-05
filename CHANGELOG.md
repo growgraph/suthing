@@ -5,9 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.7.0] - 2026-12-05
+
+### Added
+
+- `FileHandle.append` for JSON Lines, CSV/TSV and text, compressed files included: an append adds a compressed member and never decompresses the file. A CSV/TSV header is written once and must match on later appends. A failed append leaves the file as it was; `lock=True` serialises concurrent appenders, and `durable=True` fsyncs.
+- `append_jsonl`, and `append_open`, the primitive under both (rollback on failure, optional `flock` and `fsync`). `write_jsonl(append=True)` now goes through it.
+- `FileHandle.loads` and `FileHandle.dumps` for in-memory bytes or text.
+- `yaml_loader` and `yaml_dumper`: the safe PyYAML classes, libyaml-backed when available.
+- `FileHandle.dump(..., durable=True)` fsyncs the file and its directory.
+- `sort_keys` and `ensure_ascii` options on `json_text`, `encode_jsonl_row`, `write_jsonl`, `append_jsonl` and JSON / JSON Lines writes through `FileHandle` (JSON also takes `indent`); `ensure_ascii=False` on `canonical_json` and `stable_hash` matches hashes taken with it.
+- `retry` and `backoff`: retry a synchronous call on the failures a predicate accepts, with exponential backoff and jitter or a delay of your own.
+- `atomic_write` / `atomic_open` take `exclusive=True` (create only if absent, `FileExistsError` otherwise) and `permissions=`.
+- `file_lock`: an exclusive `flock` held for a block, across processes and threads, with an optional timeout.
+- `get_path`: a value deep inside JSON-like data by dotted path or segments.
+- `JsonDiskCache`: JSON values on disk under caller-computed keys, one atomically written file per key.
+- The documentation site is built with ProperDocs: guides per task, a guarantees page, and an API reference generated per module.
+- Contributions are accepted under the Growgraph Contributor License Agreement (`CLA.md`); a `cla` check runs on every pull request.
+- Tests run on Python 3.11 to 3.14, with the `zstd` extra, and CI imports every module of the releases in the `compat` dependency group against each change.
+
+### Changed
+
+- The PyPI homepage, the README and the docs footer link to growgraph.dev.
+- YAML is read and written through libyaml when PyYAML provides it, with the same output as before.
+- JSON Lines readers treat a compressed file that ends inside a member (an append cut short) as a bad last line: `strict=False` keeps the rows before it, `strict=True` raises `ValueError` where it raised `EOFError` before. `FileHandle.load` and `FileHandle.iter` pass `strict` and `require_object` through for JSON Lines.
+- `.zst` files are read across all their frames explicitly.
+- YAML loading refuses a mapping that states the same key twice (`ConstructorError` with the line), instead of keeping the last value. Overriding a key brought in by `<<:` stays allowed.
+- JSON and JSON Lines writing refuses `nan` and `inf` with `ValueError` instead of writing the non-standard `NaN` / `Infinity`; convert first, e.g. `to_jsonable(value, nan=None)`. `stable_hash` and `canonical_json` are unchanged.
+
+### Deprecated
+
+- The 0.5 compatibility shims stay, still deprecated: `FileHandle.load(fpath=...)`, `Timer.mins` / `Timer.secs` and the `strenum` dependency. Their removal will be announced a release ahead.
+
+### Fixed
+
+- `durable=True` also fsyncs the directory: after the rename in `atomic_open` / `atomic_write`, and when an append creates the file, so the new entry survives a crash.
+
 ## [0.6.1]
 
-Compatibility release for code written against 0.5.x. Packages that pinned `suthing>=0.5` without an upper bound broke on a fresh install of 0.6.0; with 0.6.1 they work unchanged. The shims below will be removed in 0.7, so pin `suthing>=0.6.1,<0.7` and move off them.
+Compatibility release for code written against 0.5.x. Packages that pinned `suthing>=0.5` without an upper bound broke on a fresh install of 0.6.0; with 0.6.1 they work unchanged. The shims below stay until a later minor release announces their removal; move off them, and cap your pin below the next minor (`suthing>=0.6.1,<0.7`).
 
 ### Changed
 

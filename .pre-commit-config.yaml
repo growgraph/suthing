@@ -14,7 +14,7 @@ repos:
     hooks:
     -   id: ty
         name: ty check
-        entry: bash -c 'ty check suthing test'
+        entry: uv run ty check suthing test
         language: system
         pass_filenames: false
         always_run: true
@@ -34,14 +34,13 @@ repos:
         args: [--autofix, --indent, '4', --no-sort-keys]
         exclude: \.jsonld$
 
-  # TOML formatting and sorting
-# -   repo: https://github.com/macisamuele/language-formatters-pre-commit-hooks
-#     rev: v2.16.0
-#     hooks:
-#     -   id: pretty-format-toml
-#         args: [--autofix]
+  # TOML formatting. uv.lock is excluded: `uv lock` owns its format.
+  # tomlrt (toml-sort's engine) is pinned because `rev` does not pin a hook's
+  # dependencies, so a fresh environment could format differently from a cached one.
 -   repo: https://github.com/pappasam/toml-sort
     rev: v0.25.0
     hooks:
     -   id: toml-sort
         args: [-ia]
+        exclude: ^uv\.lock$
+        additional_dependencies: [tomlrt==2.3.4]

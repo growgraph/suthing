@@ -1,26 +1,38 @@
-"""File-system primitives: path expansion, transparent compression, atomic writes.
+"""File-system primitives: path expansion, transparent compression, atomic writes
+and safe appends.
 
 Compression is chosen from the file name: ``.gz``, ``.bz2`` and ``.xz`` use the
 standard library; ``.zst`` needs the optional ``zstandard`` package
-(``pip install suthing[zstd]``).
+(``pip install suthing[zstd]``). A compressed file may hold several members
+(frames, for zstd) one after another, as appending produces; every reader here
+reads them all as one stream.
 """
 
 from __future__ import annotations
 
 import bz2
 import contextlib
+import errno
 import gzip
 import io
 import lzma
 import os
 import pathlib
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from importlib import import_module
 from typing import IO, Any, cast
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - not POSIX
+    fcntl = None
+
 PathLike = str | os.PathLike[str]
 
+#: Opens a (de)compressing stream over a file object. The stream must not close
+#: the file object, so a member can be written into a buffer and read back.
 Opener = Callable[[Any, str], IO[bytes]]
 
 
@@ -45,12 +57,16 @@ def _zstd_open(fileobj: Any, mode: str) -> IO[bytes]:
             ".zst files need the optional 'zstandard' package:"
             " pip install 'suthing[zstd]'"
         ) from e
-    stream = zstandard.open(fileobj, mode)
     if mode == "rb":
+        reader = zstandard.ZstdDecompressor().stream_reader(
+            fileobj, read_across_frames=True, closefd=False
+        )
         # The zstandard reader has no readline(); buffering it restores line
         # iteration, which the JSONL and TXT readers rely on.
-        return cast(IO[bytes], io.BufferedReader(stream))
-    return stream
+        return cast(IO[bytes], io.BufferedReader(reader))
+    return cast(
+        IO[bytes], zstandard.ZstdCompressor().stream_writer(fileobj, closefd=False)
+    )
 
 
 #: Compression suffix → function opening a binary stream over a file object.
@@ -148,6 +164,44 @@ def wrap_compressed(fileobj: IO[bytes], compression: str, mode: str) -> IO[bytes
     return COMPRESSORS[compression](fileobj, mode)
 
 
+def compress(data: bytes, compression: str | None) -> bytes:
+    """*data* as one complete compressed member (unchanged when *compression* is ``None``).
+
+    Args:
+        data: Uncompressed bytes.
+        compression: A key of :data:`COMPRESSORS`, or ``None``.
+
+    Returns:
+        Bytes that decompress to *data* on their own, and also when appended
+        to a file of the same compression.
+    """
+    if compression is None:
+        return data
+    buf = io.BytesIO()
+    with wrap_compressed(buf, compression, "wb") as stream:
+        stream.write(data)
+    return buf.getvalue()
+
+
+def _fsync_dir(directory: pathlib.Path) -> None:
+    """Make a rename or a new file in *directory* survive a crash.
+
+    POSIX only: Windows cannot open a directory for fsync, and NTFS journals
+    the entry itself. A file system that cannot sync a directory (``EINVAL``)
+    is skipped; any other error is raised.
+    """
+    if os.name == "nt":  # pragma: no cover - POSIX test runners
+        return
+    fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(fd)
+    except OSError as e:
+        if e.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise
+    finally:
+        os.close(fd)
+
+
 def _default_file_mode() -> int:
     # os.umask is the only portable way to read the umask: set it and restore it.
     umask = os.umask(0)
@@ -157,7 +211,12 @@ def _default_file_mode() -> int:
 
 @contextlib.contextmanager
 def atomic_open(
-    path: PathLike, *, mkdir: bool = False, durable: bool = False
+    path: PathLike,
+    *,
+    mkdir: bool = False,
+    durable: bool = False,
+    exclusive: bool = False,
+    permissions: int | None = None,
 ) -> Iterator[IO[bytes]]:
     """Open a binary stream whose contents replace *path* only on success.
 
@@ -168,24 +227,39 @@ def atomic_open(
     exception the temporary file is removed and *path* is left untouched.
 
     The new file keeps the permissions of the file it replaces, or gets the
-    usual ``0o666 & ~umask`` if *path* did not exist.
+    usual ``0o666 & ~umask`` if *path* did not exist, unless *permissions* is
+    given.
 
     Args:
         path: Destination file; ``~`` is expanded.
         mkdir: Create missing parent directories first.
-        durable: ``fsync`` the data before the rename, so the new contents
-            survive a crash, not just a concurrent reader.
+        durable: ``fsync`` the data before the rename and the directory
+            after it, so the new contents survive a crash, not just a
+            concurrent reader.
+        exclusive: Create *path* only if it does not exist: the temporary file
+            is hard-linked into place, which fails when the name is taken, so
+            of several concurrent creators exactly one wins. Needs a file
+            system with hard links.
+        permissions: Mode bits for the file (e.g. ``0o600``), instead of
+            keeping the old file's.
 
     Yields:
         A binary file object to write to.
+
+    Raises:
+        FileExistsError: With *exclusive*, when *path* exists; nothing is
+            written.
     """
     dest = pathlib.Path(path).expanduser()
     if mkdir:
         dest.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        mode = dest.stat().st_mode & 0o7777
-    except FileNotFoundError:
-        mode = _default_file_mode()
+    if permissions is not None:
+        mode = permissions
+    else:
+        try:
+            mode = dest.stat().st_mode & 0o7777
+        except FileNotFoundError:
+            mode = _default_file_mode()
     fd, tmp_name = tempfile.mkstemp(
         dir=dest.parent, prefix=f".{dest.name}.", suffix=".tmp"
     )
@@ -197,10 +271,16 @@ def atomic_open(
             if durable:
                 os.fsync(f.fileno())
         os.chmod(tmp, mode)
-        os.replace(tmp, dest)
+        if exclusive:
+            os.link(tmp, dest)
+            tmp.unlink()
+        else:
+            os.replace(tmp, dest)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+    if durable:
+        _fsync_dir(dest.parent)
 
 
 def atomic_write(
@@ -210,6 +290,8 @@ def atomic_write(
     encoding: str = "utf-8",
     mkdir: bool = False,
     durable: bool = False,
+    exclusive: bool = False,
+    permissions: int | None = None,
 ) -> pathlib.Path:
     """Write *data* to *path* atomically (see :func:`atomic_open`).
 
@@ -221,13 +303,180 @@ def atomic_write(
         data: Bytes, or text encoded with *encoding*.
         encoding: Encoding for text data.
         mkdir: Create missing parent directories first.
-        durable: ``fsync`` before the rename.
+        durable: ``fsync`` the data and the directory (see :func:`atomic_open`).
+        exclusive: Create *path* only if it does not exist (see
+            :func:`atomic_open`).
+        permissions: Mode bits for the file, instead of keeping the old file's.
 
     Returns:
         The destination path.
+
+    Raises:
+        FileExistsError: With *exclusive*, when *path* exists.
     """
     payload = data.encode(encoding) if isinstance(data, str) else data
     dest = pathlib.Path(path).expanduser()
-    with atomic_open(dest, mkdir=mkdir, durable=durable) as f:
+    with atomic_open(
+        dest,
+        mkdir=mkdir,
+        durable=durable,
+        exclusive=exclusive,
+        permissions=permissions,
+    ) as f:
         f.write(payload)
     return dest
+
+
+@contextlib.contextmanager
+def file_lock(
+    path: PathLike,
+    *,
+    timeout: float | None = None,
+    mkdir: bool = False,
+    poll: float = 0.05,
+) -> Iterator[pathlib.Path]:
+    """Hold an exclusive lock on *path* for the duration of the block.
+
+    The lock is an ``flock`` on *path* itself (created if missing, never
+    removed, since removing a lock file races with the next taker). It is
+    advisory: it orders code that takes the same lock, and it holds across
+    processes and between threads of one process, because each call opens
+    its own file description. It is released when the block exits, also on an
+    exception or when the process dies.
+
+    Args:
+        path: The lock file, typically ``<something>.lock`` beside the data it
+            guards; ``~`` is expanded.
+        timeout: Seconds to wait for the lock; ``None`` waits as long as it
+            takes, ``0`` tries once.
+        mkdir: Create missing parent directories first.
+        poll: Seconds between attempts while waiting with a *timeout*.
+
+    Yields:
+        The lock file's path.
+
+    Raises:
+        TimeoutError: The lock was not free within *timeout*.
+        NotImplementedError: On a platform without ``fcntl`` (not POSIX).
+    """
+    if fcntl is None:  # pragma: no cover - not POSIX
+        raise NotImplementedError("file_lock needs fcntl.flock (POSIX)")
+    lock_path = pathlib.Path(path).expanduser()
+    if mkdir:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o666)
+    try:
+        if timeout is None:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        else:
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(
+                            f"{lock_path} is locked; waited {timeout} s"
+                        ) from None
+                    time.sleep(poll)
+        yield lock_path
+    finally:
+        os.close(fd)  # releases the lock
+
+
+class AppendTarget:
+    """The open end of a file being appended to; yielded by :func:`append_open`.
+
+    Attributes:
+        path: The file.
+        start: Its size when the append began (after taking the lock, if any).
+        written: Bytes written by this append so far.
+    """
+
+    def __init__(self, fd: int, path: pathlib.Path, start: int) -> None:
+        self._fd = fd
+        self.path = path
+        self.start = start
+        self.written = 0
+
+    def write(self, data: bytes) -> int:
+        """Write all of *data* at the end of the file; returns ``len(data)``."""
+        view = memoryview(data)
+        while view:
+            n = os.write(self._fd, view)
+            self.written += n
+            view = view[n:]
+        return len(data)
+
+
+@contextlib.contextmanager
+def append_open(
+    path: PathLike, *, mkdir: bool = False, durable: bool = False, lock: bool = False
+) -> Iterator[AppendTarget]:
+    """Append to *path* so that a failed append leaves the file as it was.
+
+    Bytes go straight to the end of the file (``O_APPEND``), each
+    :meth:`AppendTarget.write` as a single write loop, with no Python buffer in
+    between. If the block raises, the file is truncated back to
+    :attr:`AppendTarget.start`. That is skipped when the file grew past this
+    append's own bytes, because another writer appended after it: truncating
+    would destroy that writer's data, so the exception gets a note saying where
+    the torn bytes are instead. Writers that may run concurrently should pass
+    *lock*.
+
+    A crash or kill during the block cannot run the rollback; readers of an
+    appended format should tolerate a torn tail (see
+    :func:`suthing.iter_jsonl` with ``strict=False``).
+
+    Args:
+        path: File to append to; created if missing; ``~`` is expanded.
+        mkdir: Create missing parent directories first.
+        durable: ``fsync`` before returning (and the directory, when this
+            append created the file), so the appended bytes survive a crash.
+        lock: Hold an exclusive ``flock`` on the file for the whole block, so
+            concurrent appenders that also lock never interleave. POSIX only.
+
+    Yields:
+        An :class:`AppendTarget` to write bytes to.
+
+    Raises:
+        NotImplementedError: *lock* on a platform without ``fcntl``.
+    """
+    if lock and fcntl is None:  # pragma: no cover - not POSIX
+        raise NotImplementedError("lock=True needs fcntl.flock (POSIX)")
+    dest = pathlib.Path(path).expanduser()
+    if mkdir:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+    created = not dest.exists()
+    fd = os.open(dest, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o666)
+    try:
+        if lock and fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX)  # released when fd is closed
+        target = AppendTarget(fd, dest, os.fstat(fd).st_size)
+        try:
+            yield target
+            if durable:
+                os.fsync(fd)
+                if created:
+                    _fsync_dir(dest.parent)
+        except BaseException as exc:
+            _roll_back(fd, target, exc)
+            raise
+    finally:
+        os.close(fd)
+
+
+def _roll_back(fd: int, target: AppendTarget, exc: BaseException) -> None:
+    if target.written == 0:
+        return
+    end = target.start + target.written
+    if os.fstat(fd).st_size == end:
+        os.ftruncate(fd, target.start)
+        return
+    exc.add_note(
+        f"{target.path}: this append wrote {target.written} bytes after offset"
+        f" {target.start} and failed; another writer appended meanwhile, so"
+        " nothing was removed and the file may hold a torn record"
+        " (pass lock=True to rule this out)"
+    )

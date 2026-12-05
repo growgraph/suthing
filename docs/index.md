@@ -1,57 +1,75 @@
-# Welcome to Suthing
+---
+hide:
+- navigation
+- toc
+---
 
-SUThing /ˈsu.θɪŋ/ or /ˈsʌ.θɪŋ/ (Some Useful Things) is a collection of small, dependable utilities.  
+<div class="su-hero" markdown>
+<div markdown>
 
-A Python utility package providing tools for file handling, timing, profiling, data comparison and hashing.
+# suthing
 
-![Python](https://img.shields.io/badge/python-%3E=3.11-blue?logo=python)
-[![PyPI version](https://badge.fury.io/py/suthing.svg)](https://badge.fury.io/py/suthing)
-[![PyPI Downloads](https://static.pepy.tech/badge/suthing)](https://pepy.tech/projects/suthing)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![pre-commit](https://github.com/growgraph/suthing/actions/workflows/pre-commit.yml/badge.svg)](https://github.com/growgraph/suthing/actions/workflows/pre-commit.yml)
+Small, dependable Python utilities for the chores every project repeats:
+reading and writing files, appending to logs, hashing, timing and comparing.
+{ .su-lead }
 
-## Features
+One call reads or writes a file in the format its name says, compressed or
+not. Writes are atomic, appends roll back when they fail, and YAML and JSON are
+held to their standards, so a bad file is refused instead of read wrong.
 
-- **File Handling**: one-line reading and writing with the format inferred from the extension (YAML, JSON, JSON Lines, CSV/TSV, text, dotenv, pickle), transparent `.gz`/`.bz2`/`.xz`/`.zst` compression, atomic writes and streaming reads
-- **Timing and Profiling**: a `Timer` context manager/decorator and opt-in function profiling with per-key statistics
-- **Data Comparison**: deep `diff` of nested structures that reports the path of every difference, with numeric tolerance and order-insensitive matching
-- **Hashing**: stable hashes of JSON-like values, text, files and directory trees
-- **Small Helpers**: `batched`, `slugify`, `to_jsonable`, `env_flag`, `setup_logging`, `utc_now_iso`
-
-## Quick Start
-
-```python
-from suthing import FileHandle, Timer, equals
-
-# Read a file
-data = FileHandle.load("config.yaml")
-
-# Time your code
-with Timer() as t:
-    # Your code here
-    pass
-print(f"Execution took {t.elapsed_str}")
-
-# Compare complex structures
-result = equals(dict1, dict2)
+```bash
+pip install suthing
 ```
 
-## Documentation
+[Quick start](getting_started/quickstart.md){ .md-button .md-button--primary }
+[Guides](guides/index.md){ .md-button }
 
-Explore the documentation to learn more about Suthing's features:
+</div>
+<div markdown>
 
-- [Getting Started](getting_started/quickstart.md) - Learn how to install and use Suthing
-- [API Reference](reference/index.md) - Complete API documentation
-- [Examples](examples.md) - Code examples and usage patterns
+```python
+from suthing import FileHandle, Timer, stable_hash
 
-## Requirements
+config = FileHandle.load("config.yaml")
+rows = FileHandle.load("events.jsonl.gz")
 
-- Python 3.11+
-- pandas (imported only for CSV/TSV)
-- PyYAML
-- python-dotenv
-- optional: `zstandard` for `.zst` files (`pip install "suthing[zstd]"`)
+with Timer("export") as t:
+    FileHandle.dump(rows, "out/events.json", mkdir=True)
 
-## Contributing
+FileHandle.append([{"event": "exported"}], "out/log.jsonl.gz")
 
-We welcome contributions! Please check out our [Contributing Guide](contributing.md) for details on how to get started.
+key = stable_hash(config, length=16)
+```
+
+</div>
+</div>
+
+<div class="su-columns" markdown>
+<div markdown>
+
+### Files
+
+YAML, JSON, JSON Lines, CSV/TSV, text, dotenv and pickle, chosen by
+extension, with `.gz`, `.bz2`, `.xz` and `.zst` handled on the way.
+[Reading and writing files](guides/files.md)
+
+</div>
+<div markdown>
+
+### Safe writes
+
+Atomic replacement, appends that leave the file as it was on failure,
+optional `fsync` and locking for concurrent writers.
+[What each call guarantees](guarantees.md)
+
+</div>
+<div markdown>
+
+### Small tools
+
+Stable hashes and a disk cache, retries with backoff, a timer and an opt-in
+profiler, deep `diff` for tests, and helpers such as `get_path` and `batched`.
+[All guides](guides/index.md)
+
+</div>
+</div>
