@@ -20,7 +20,7 @@ import os
 import pathlib
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from importlib import import_module
 from typing import IO, Any, cast
 
@@ -124,7 +124,9 @@ def split_compression(path: PathLike) -> tuple[str, str | None]:
 
 
 @contextlib.contextmanager
-def open_compressed(path: PathLike, mode: str = "rb") -> Iterator[IO[bytes]]:
+def open_compressed(
+    path: PathLike, mode: str = "rb"
+) -> Generator[IO[bytes], None, None]:
     """Open *path* as a binary stream, decompressing or compressing by suffix.
 
     Args:
@@ -217,7 +219,7 @@ def atomic_open(
     durable: bool = False,
     exclusive: bool = False,
     permissions: int | None = None,
-) -> Iterator[IO[bytes]]:
+) -> Generator[IO[bytes], None, None]:
     """Open a binary stream whose contents replace *path* only on success.
 
     Data goes to a temporary file in the same directory, which is moved over
@@ -334,7 +336,7 @@ def file_lock(
     timeout: float | None = None,
     mkdir: bool = False,
     poll: float = 0.05,
-) -> Iterator[pathlib.Path]:
+) -> Generator[pathlib.Path, None, None]:
     """Hold an exclusive lock on *path* for the duration of the block.
 
     The lock is an ``flock`` on *path* itself (created if missing, never
@@ -413,7 +415,7 @@ class AppendTarget:
 @contextlib.contextmanager
 def append_open(
     path: PathLike, *, mkdir: bool = False, durable: bool = False, lock: bool = False
-) -> Iterator[AppendTarget]:
+) -> Generator[AppendTarget, None, None]:
     """Append to *path* so that a failed append leaves the file as it was.
 
     Bytes go straight to the end of the file (``O_APPEND``), each

@@ -17,16 +17,24 @@ jobs:
             id-token: write
 
         steps:
-        -   uses: actions/checkout@v4
+        -   uses: actions/checkout@v7
 
-        -   name: Set up Python
-            uses: actions/setup-python@v5
-            with:
-                python-version: '3.11'
         -   name: Install uv
-            uses: astral-sh/setup-uv@v5
+            uses: astral-sh/setup-uv@v10.3.0
             with:
-                version: "0.9.28"
+                version: "0.12.21"
+                python-version: "3.12"
+        # A release whose tag differs from the project version fails instead
+        # of publishing a version nobody tagged.
+        -   name: Verify tag matches pyproject version
+            run: |
+                project_version="$(uv version --short)"
+                tag_version="${GITHUB_REF_NAME#v}"
+                echo "pyproject: ${project_version} / tag: ${tag_version}"
+                if [ "${project_version}" != "${tag_version}" ]; then
+                  echo "::error::Release tag ${GITHUB_REF_NAME} does not match pyproject version ${project_version}"
+                  exit 1
+                fi
         -   name: Build and publish
             run: |
                 uv build
