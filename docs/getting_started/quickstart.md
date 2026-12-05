@@ -1,22 +1,21 @@
-# Quick Start
+# Quick start
 
-This guide covers the main features with short examples.
+A tour of the calls most projects use, one short block each. Every name is
+importable from `suthing` directly.
 
-## File Handling
+## Read and write a file
 
-The format comes from the file extension, and a compression suffix (`.gz`, `.bz2`, `.xz`, `.zst`) is handled transparently:
+The format comes from the extension, and a compression suffix is handled on
+the way:
 
 ```python
 from suthing import FileHandle
 
-data = FileHandle.load("config.yaml")
-FileHandle.dump(data, "out/config.json.gz", mkdir=True)  # atomic by default
-
-# data files shipped inside a package
-defaults = FileHandle.load_resource("mypkg.data", "defaults.yaml")
+config = FileHandle.load("config.yaml")
+FileHandle.dump(config, "out/config.json.gz", mkdir=True)  # atomic
 ```
 
-An unknown extension is an error; pass `how=` to choose the format explicitly:
+An extension suthing does not know is an error; name the format instead:
 
 ```python
 from suthing import FileType
@@ -24,57 +23,49 @@ from suthing import FileType
 notes = FileHandle.load("notes.secret", how=FileType.TXT)
 ```
 
-## Timing
+## Append to a log
+
+```python
+FileHandle.append([{"step": "load", "ok": True}], "out/run.jsonl.gz")
+```
+
+The existing file is never decompressed, and an append that fails leaves it as
+it was. [Appending to a file](../guides/appending.md) covers CSV, locking and
+reading back after a crash.
+
+## Make a cache key
+
+```python
+from suthing import stable_hash
+
+key = stable_hash({"model": "m", "params": {"k": 3}}, length=16)
+```
+
+Key order does not matter: equal values give equal keys.
+
+## Time a block
 
 ```python
 from suthing import Timer
 
 with Timer() as t:
-    result = some_expensive_operation()
-print(f"Operation took {t.elapsed_str}")
-
-# or log on exit
-import logging
-
-with Timer("ingest", log=logging.getLogger(__name__).info):
-    ingest()
+    rows = FileHandle.load("events.jsonl")
+print(t.elapsed_str)  # "0.42 sec"
 ```
 
-## Profiling Functions
-
-Decorated functions are timed only while a `Profiler` is active:
+## Compare two structures in a test
 
 ```python
-from suthing import Profiler, profiled
+from suthing import diff
 
-
-@profiled(key_args="input_size")
-def process_data(input_size): ...
-
-
-with Profiler() as prof:
-    process_data(100)
-    process_data(1000)
-
-prof.summary()  # {"process_data(input_size=100)": ProfileStats(count=1, ...), ...}
+problems = diff(expected, actual, rel_tol=1e-9)
+assert not problems, "\n".join(map(str, problems))
 ```
 
-## Data Comparison
+Each problem names its path, such as `$.a.c[2]: missing item`.
 
-`diff` lists every difference with its location; `equals` is its boolean form:
+## Next
 
-```python
-from suthing import diff, equals
-
-expected = {"a": {"b": 1, "c": [1, 2, 3]}}
-actual = {"a": {"b": 1, "c": [1, 2]}}
-
-equals(expected, actual)  # False
-for d in diff(expected, actual):
-    print(d)  # $.a.c[2]: missing item (expected=3, actual=<missing>)
-```
-
-## Next Steps
-
-- Check out more [Examples](../examples.md)
-- Read the complete [API Reference](../reference/index.md)
+- [Guarantees](../guarantees.md): what each write promises, and what is refused.
+- [Guides](../guides/index.md): one page per task.
+- [Python API](../reference/python/file_handle.md): every function and its arguments.

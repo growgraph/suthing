@@ -1,0 +1,49 @@
+name: tests
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    tests:
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                python-version: ['3.11', '3.12', '3.13', '3.14']
+        steps:
+        -   uses: actions/checkout@v7
+        -   name: Install uv
+            uses: astral-sh/setup-uv@v10.3.0
+            with:
+                version: "0.12.21"
+                python-version: ${{ matrix.python-version }}
+        -   name: Install dependencies
+            run: uv sync --locked --group dev --extra zstd
+        -   name: Run tests
+            run: uv run pytest test
+
+    # Releases in the `compat` group pin suthing with no upper bound, so they install
+    # this code as soon as it is released: each of their modules must still import.
+    compat:
+        runs-on: ubuntu-latest
+        steps:
+        -   uses: actions/checkout@v7
+        -   name: Install uv
+            uses: astral-sh/setup-uv@v10.3.0
+            with:
+                version: "0.12.21"
+                python-version: '3.12'
+        -   name: Install dependencies
+            run: uv sync --locked --no-dev --group compat
+        -   name: Import every module
+            run: uv run --no-sync python .github/scripts/import_compat.py graflo

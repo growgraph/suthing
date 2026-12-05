@@ -1,86 +1,84 @@
-# Contributing to Suthing
+# Contributing
 
-We welcome contributions to Suthing! This document provides guidelines and instructions for contributing to the project.
+## Licensing your contribution
 
-## Getting Started
+suthing is released under the MIT License. Before we can merge your first pull
+request, you need to accept the
+[Growgraph Contributor License Agreement](https://github.com/growgraph/suthing/blob/main/CLA.md)
+(CLA). You do it once, and it covers all your future contributions to
+Growgraph projects. You keep the copyright in your work, and everything you
+contribute stays available under an open source license.
 
-1. Fork the repository on GitHub
-2. Clone your fork locally
-3. Install the development dependencies:
-   ```bash
-   uv sync --group dev
-   ```
-4. Install pre-commit hooks:
-   ```bash
-   uv run pre-commit install
-   ```
+When you open a pull request, a bot checks whether you have accepted the CLA.
+If you have not, it comments with a link. Read the agreement and reply on the
+pull request with:
 
-## Development Workflow
+```
+I have read the Growgraph CLA and I accept it.
+```
 
-1. Create a new branch for your feature or bugfix:
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
+The `cla` check then turns green. You can also sign the agreement on paper:
+see its section 11.
 
-2. Make your changes and ensure tests and type checks pass:
-   ```bash
-   uv run pytest test
-   uv run ty check suthing test
-   ```
+**Contributing as part of your job?** Contributions written at work are
+welcome. Many employers own what their employees write, though, so before you
+contribute, either get your employer's permission or ask them to sign our
+Corporate CLA (write to team@growgraph.dev). If you are not sure whether your
+employer has a claim, ask them first.
 
-3. Commit your changes with a descriptive message:
-   ```bash
-   git commit -m "Add feature: your feature description"
-   ```
+Do not submit code you did not write without telling us its source and
+license.
 
-4. Push your branch to your fork:
-   ```bash
-   git push origin feature/your-feature-name
-   ```
+Every commit must be authored with an e-mail address linked to your GitHub
+account; otherwise the check cannot match the commit to your acceptance.
 
-5. Create a Pull Request on GitHub
+## Setup
 
-## Code Style
+```bash
+git clone https://github.com/growgraph/suthing.git
+cd suthing
+uv sync --group dev --extra zstd
+uv run pre-commit install
+```
 
-- Follow [PEP 8](https://www.python.org/dev/peps/pep-0008/) style guidelines
-- Use type hints for all function parameters and return values
-- Write docstrings following the Google style
-- Keep functions focused and small
-- Add tests for new features
+## Before a pull request
 
-## Documentation
+```bash
+uv run pytest test
+uv run ty check suthing test
+uv run pre-commit run --all-files
+```
 
-- Update relevant documentation when adding new features
-- Add docstrings to all new functions and classes
-- Include examples in docstrings where appropriate
-- Update the changelog for significant changes
+Every contributor to the pull request must have accepted the CLA: the `cla`
+check is green.
 
-## Testing
+## Code
 
-- Write tests for all new features
-- Ensure all tests pass before submitting a PR
-- Add tests for bug fixes
-- Maintain or improve test coverage
+- Type hints on every function; Google-style docstrings on public names. The
+  [Python API](reference/python/file_handle.md) is generated from them, so a
+  new module is documented by its docstrings alone.
+- suthing stays small: synchronous code, no pydantic, no HTTP. A helper
+  belongs here when several projects need it and it does not depend on their
+  domain.
+- A change to anything persisted (a hash, the bytes of a written file) must
+  keep existing output identical, or say so in `CHANGELOG.md`.
+- Add tests with every change and a line to `CHANGELOG.md` under
+  `[Unreleased]`.
 
-## Pull Request Process
+## Docs
 
-1. Ensure your PR description clearly describes the problem and solution
-2. Include relevant tests
-3. Update documentation as needed
-4. Ensure all CI checks pass
-5. Request review from maintainers
+The site is built with [ProperDocs](https://pypi.org/project/properdocs/):
 
-## Reporting Issues
+```bash
+uv sync --group docs
+uv run properdocs serve
+uv run properdocs build --strict
+```
 
-When reporting issues, please include:
+Guides live in `docs/guides/`; the API reference is generated at build time
+and is never committed.
 
-- Python version
-- Suthing version
-- Steps to reproduce
-- Expected behavior
-- Actual behavior
-- Any relevant error messages
+## Reporting a problem
 
-## License
-
-By contributing to Suthing, you agree that your contributions will be licensed under the project's MIT License.
+Open an issue with the Python and suthing versions, the smallest code that
+shows the problem, and what you expected instead.

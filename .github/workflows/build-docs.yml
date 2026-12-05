@@ -5,8 +5,8 @@ on:
         -   main
         paths:
         -   'docs/**'
-        -   'mkdocs.yml'
-        -   'suthing/**' # Check this path
+        -   'properdocs.yml'
+        -   'suthing/**'
     workflow_dispatch:
 
 permissions:
@@ -37,7 +37,7 @@ jobs:
 
         -   name: Build site
             run: |
-                uv run mkdocs build --site-dir _site
+                uv run properdocs build --strict --site-dir _site
 
         -   name: Upload Pages artifact
             uses: actions/upload-pages-artifact@v3

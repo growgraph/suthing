@@ -14,8 +14,6 @@ from typing import Any
 
 from suthing.fs import PathLike
 
-_CHUNK = 1 << 20
-
 
 def _truncate(digest: str, length: int | None) -> str:
     if length is None:
@@ -25,7 +23,12 @@ def _truncate(digest: str, length: int | None) -> str:
     return digest[:length]
 
 
-def canonical_json(obj: Any, *, default: Callable[[Any], Any] | None = None) -> str:
+def canonical_json(
+    obj: Any,
+    *,
+    default: Callable[[Any], Any] | None = None,
+    ensure_ascii: bool = True,
+) -> str:
     """Render *obj* as canonical JSON: sorted keys, no whitespace, ASCII-escaped.
 
     Equal values give identical text regardless of dict insertion order, which
@@ -36,11 +39,21 @@ def canonical_json(obj: Any, *, default: Callable[[Any], Any] | None = None) -> 
         default: Hook for values json cannot serialise (e.g.
             :func:`suthing.to_jsonable`). Without it such values raise
             ``TypeError``, which keeps an accidental ``repr`` out of a hash.
+        ensure_ascii: Escape non-ASCII text as ``\\uXXXX``. Pass ``False`` to
+            keep it as UTF-8, matching hashes taken over
+            ``json.dumps(..., ensure_ascii=False)``; the two give different
+            text, and so different hashes, for non-ASCII input.
 
     Returns:
         The canonical JSON text.
     """
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), default=default)
+    return json.dumps(
+        obj,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=default,
+        ensure_ascii=ensure_ascii,
+    )
 
 
 def bytes_hash(
@@ -67,6 +80,7 @@ def stable_hash(
     length: int | None = None,
     algorithm: str = "sha256",
     default: Callable[[Any], Any] | None = None,
+    ensure_ascii: bool = True,
 ) -> str:
     """Hex digest of :func:`canonical_json` of *obj*.
 
@@ -79,12 +93,15 @@ def stable_hash(
         length: Keep only the first *length* hex characters.
         algorithm: :mod:`hashlib` algorithm name.
         default: Passed to :func:`canonical_json`.
+        ensure_ascii: Passed to :func:`canonical_json`.
 
     Returns:
         The hex digest.
     """
     return text_hash(
-        canonical_json(obj, default=default), length=length, algorithm=algorithm
+        canonical_json(obj, default=default, ensure_ascii=ensure_ascii),
+        length=length,
+        algorithm=algorithm,
     )
 
 
@@ -92,11 +109,9 @@ def file_hash(
     path: PathLike, *, length: int | None = None, algorithm: str = "sha256"
 ) -> str:
     """Hex digest of a file's raw bytes, read in chunks."""
-    h = hashlib.new(algorithm)
     with open(pathlib.Path(path).expanduser(), "rb") as f:
-        while chunk := f.read(_CHUNK):
-            h.update(chunk)
-    return _truncate(h.hexdigest(), length)
+        digest = hashlib.file_digest(f, algorithm).hexdigest()
+    return _truncate(digest, length)
 
 
 def tree_hash(

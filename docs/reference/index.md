@@ -1,24 +1,23 @@
-# API Reference
+# Reference
 
-Every public name is importable from `suthing` directly.
+The [Python API](python/file_handle.md) has one page per module, generated
+from the docstrings. Every public name is also importable from `suthing`
+directly.
 
-## Core Modules
-
-- [File Handling](core.md#file-handling) - `FileHandle`, `FileType`: format-aware load/dump with compression
-- [JSON Lines](core.md#json-lines) - `iter_jsonl`, `read_jsonl`, `write_jsonl`
-- [File System](core.md#file-system) - `atomic_write`, `atomic_open`, `open_compressed`, `expand_path`
-- [Timing](core.md#timing) - `Timer`, `format_duration`, `utc_now_iso`
-- [Profiling](core.md#profiling) - `Profiler`, `profiled`
-- [Comparison](core.md#comparison) - `diff`, `equals`
-- [Hashing](core.md#hashing) - `stable_hash`, `canonical_json`, `text_hash`, `file_hash`, `tree_hash`
-- [JSON Conversion](core.md#json-conversion) - `to_jsonable`
-- [Iteration](core.md#iteration) - `batched`
-- [Text](core.md#text) - `slugify`
-- [Environment](core.md#environment) - `env_flag`, `load_env`
-- [Logging](core.md#logging) - `setup_logging`
-
-## Quick Links
-
-- [Getting Started](../getting_started/quickstart.md) - Basic usage examples
-- [Examples](../examples.md) - Practical use cases
-- [Contributing](../contributing.md) - How to contribute
+| Module | Holds |
+|---|---|
+| [`file_handle`](python/file_handle.md) | `FileHandle`, `FileType`, `yaml_loader`, `yaml_dumper` |
+| [`jsonl`](python/jsonl.md) | `iter_jsonl`, `read_jsonl`, `write_jsonl`, `append_jsonl`, `json_text` |
+| [`fs`](python/fs.md) | `atomic_write`, `atomic_open`, `append_open`, `file_lock`, `open_compressed`, `expand_path` |
+| [`hashing`](python/hashing.md) | `stable_hash`, `canonical_json`, `text_hash`, `bytes_hash`, `file_hash`, `tree_hash` |
+| [`timer`](python/timer.md) | `Timer`, `format_duration`, `utc_now_iso` |
+| [`profiling`](python/profiling.md) | `Profiler`, `profiled`, `ProfileStats` |
+| [`retry`](python/retry.md) | `retry`, `backoff` |
+| [`cache`](python/cache.md) | `JsonDiskCache` |
+| [`compare`](python/compare.md) | `diff`, `equals`, `Difference` |
+| [`nested`](python/nested.md) | `get_path` |
+| [`jsonable`](python/jsonable.md) | `to_jsonable` |
+| [`iterx`](python/iterx.md) | `batched` |
+| [`text`](python/text.md) | `slugify` |
+| [`environ`](python/environ.md) | `env_flag`, `load_env` |
+| [`log`](python/log.md) | `setup_logging` |
